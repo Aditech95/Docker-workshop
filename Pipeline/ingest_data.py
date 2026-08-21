@@ -1,3 +1,4 @@
+import click
 import pandas as pd
 from sqlalchemy import create_engine
 from tqdm.auto import tqdm
@@ -29,6 +30,22 @@ def ingest_data(url, target_table, engine, chunksize):
         "tpep_dropoff_datetime",
     ]
 
+    # Read first 100 rows to create the table
+    df = pd.read_csv(
+        url,
+        nrows=100,
+        dtype=dtype,
+        parse_dates=parse_dates,
+    )
+
+    df.head(0).to_sql(
+        name=target_table,
+        con=engine,
+        if_exists="replace",
+        index=False,
+    )
+
+    # Read and ingest data in chunks
     df_iter = pd.read_csv(
         url,
         dtype=dtype,
@@ -50,20 +67,31 @@ def ingest_data(url, target_table, engine, chunksize):
     print(f"Done ingesting to {target_table}")
 
 
-def main():
-
-    pg_user = "root"
-    pg_pass = "root"
-    pg_host = "localhost"
-    pg_port = "5432"
-    pg_db = "ny_taxi"
-
-    year = 2021
-    month = 1
-
-    chunksize = 100000
-
-    target_table = "yellow_taxi_data"
+@click.command()
+@click.option("--pg-user", default="root", help="PostgreSQL user")
+@click.option("--pg-pass", default="root", help="PostgreSQL password")
+@click.option("--pg-host", default="localhost", help="PostgreSQL host")
+@click.option("--pg-port", default=5432, type=int, help="PostgreSQL port")
+@click.option("--pg-db", default="ny_taxi", help="PostgreSQL database name")
+@click.option(
+    "--target-table",
+    default="yellow_taxi_data",
+    help="Target table name"
+)
+@click.option("--year", default=2021, type=int, help="Dataset year")
+@click.option("--month", default=1, type=int, help="Dataset month")
+@click.option("--chunksize", default=100000, type=int, help="Chunk size")
+def run(
+    pg_user,
+    pg_pass,
+    pg_host,
+    pg_port,
+    pg_db,
+    target_table,
+    year,
+    month,
+    chunksize,
+):
 
     engine = create_engine(
         f"postgresql+psycopg://{pg_user}:{pg_pass}@{pg_host}:{pg_port}/{pg_db}"
@@ -74,7 +102,10 @@ def main():
         "nyc-tlc-data/releases/download/yellow"
     )
 
-    url = f"{url_prefix}/yellow_tripdata_{year:04d}-{month:02d}.csv.gz"
+    url = (
+        f"{url_prefix}/"
+        f"yellow_tripdata_{year:04d}-{month:02d}.csv.gz"
+    )
 
     ingest_data(
         url=url,
@@ -85,4 +116,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run()
